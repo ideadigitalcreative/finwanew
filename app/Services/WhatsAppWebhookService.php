@@ -773,6 +773,14 @@ class WhatsAppWebhookService
                 if ($senderId) {
                     $isRegisteredUser = $mappingService->isWhatsAppNumberRegistered($senderId);
                 }
+                // Pengirim ber-LID tidak ada di tabel nomor telepon; tanpa cek pemetaan LID,
+                // pelanggan yang langganannya habis dibalas "belum terdaftar" alih-alih "perpanjang".
+                if (! $isRegisteredUser) {
+                    $isRegisteredUser = $this->findRegisteredSender(
+                        $senderId,
+                        $waMessageData['originalFrom'] ?? $waMessageData['raw_data']['originalFrom'] ?? null
+                    ) !== null;
+                }
 
                 if (! $isRegisteredUser) {
                     // Extract fresh from original data to avoid scope issues
