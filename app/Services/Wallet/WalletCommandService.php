@@ -1280,6 +1280,18 @@ class WalletCommandService
      * LINES: 2872-2991
      * MODIFICATION: None (structural move only)
      */
+    /**
+     * "tambah saldo 5000000", "isi saldo 5jt", "top up saldo Rp 500.000": sesudah "saldo"
+     * hanya ada nominal, tanpa nama dompet → top up ke dompet bawaan.
+     */
+    public static function isTopUpWithoutWallet(string $messageText): bool
+    {
+        return (bool) preg_match(
+            '/^(?:isi|tambah|top\s*up)\s+saldo\s+(?:rp\.?\s*)?\d[\d.,]*(?:\s+\d{3})*\s*(?:rb|ribu|rebu|k|jt|juta)?$/iu',
+            trim($messageText)
+        );
+    }
+
     public function handleTransferToWallet(string $messageText): void
     {
         try {
@@ -1313,6 +1325,10 @@ class WalletCommandService
             // Pattern 0: Setor / tambah tabungan ke dompet ("Tambahan tabungan brimo 1 juta")
             if ($savingsWallet !== null) {
                 $walletName = $savingsWallet;
+            }
+            // Pattern 0.5: top up tanpa nama dompet ("tambah saldo 5000000") → dompet bawaan
+            elseif (self::isTopUpWithoutWallet($messageText)) {
+                $walletName = app(BalanceService::class)->getDefaultBalance($this->message->tenant_id)?->account_name;
             }
             // Pattern 1: Top Up (saldo [Wallet] [Amount])
             elseif (preg_match('/(?:isi|tambah|top\s*up)\s+saldo\s+(?:ke\s+|di\s+)?([a-zA-Z0-9\s]+?)\s+[\d\.,]/i', $messageText, $matches)) {

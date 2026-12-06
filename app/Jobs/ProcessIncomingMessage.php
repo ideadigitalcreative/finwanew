@@ -1218,6 +1218,13 @@ class ProcessIncomingMessage implements ShouldQueue
             '/(?:isi|tambah|top\s*up)\s+transfer\s+masuk\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)/i'
         ];
         
+        // "tambah saldo 5000000" tanpa nama dompet → top up dompet bawaan. Dulu angkanya
+        // dianggap nama dompet dan dibalas "Nominal tidak terdeteksi".
+        if (\App\Services\Wallet\WalletCommandService::isTopUpWithoutWallet($messageText)) {
+            $this->walletCommand->handleTransferToWallet($messageText);
+            return;
+        }
+
         foreach ($transferToWalletPatterns as $pattern) {
             if (preg_match($pattern, $messageText, $matches)) {
                 // "terima 2jt di kantor" / "tambah uang masuk dari bos" — "kantor"/"bos" bukan dompet

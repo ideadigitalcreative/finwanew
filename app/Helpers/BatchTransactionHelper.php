@@ -250,7 +250,7 @@ class BatchTransactionHelper
         if (preg_match('/rp\.?\s*(\d{4,})/i', $text, $rpMatch)) {
             return (int) $rpMatch[1];
         }
-        if (preg_match('/rp\.?\s*(\d{1,3}(?:\s+\d{3})+)/i', $text, $rpMatch)) {
+        if (preg_match('/rp\.?\s*(\d{1,3}(?:\s+\d{3})+)(?!\d)/i', $text, $rpMatch)) {
             return (int) str_replace(' ', '', $rpMatch[1]);
         }
 
@@ -323,7 +323,8 @@ class BatchTransactionHelper
         }
 
         // Pattern 2b: Number with space-separated thousands (75 000, 1 500 000)
-        if (preg_match('/(\d{1,3}(?:\s+\d{3})+)/', $text, $matches)) {
+        // Batas digit wajib: "pintu 2 88000" = jumlah 2 + harga 88.000, bukan "2 880".
+        if (preg_match('/(?<!\d)(\d{1,3}(?:\s+\d{3})+)(?!\d)/', $text, $matches)) {
             return (int) str_replace(' ', '', $matches[1]);
         }
 
