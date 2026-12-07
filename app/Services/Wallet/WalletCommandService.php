@@ -2331,6 +2331,24 @@ class WalletCommandService
      * Handle transfer between wallets
      * e.g., "transfer 100rb dari BCA ke Mandiri", "pindah saldo 50rb dari Cash ke Gopay"
      */
+    /**
+     * Dompet untuk transfer antardompet. "Dompet Utama" yang tidak ada sebagai nama dompet
+     * berarti dompet bawaan (⭐) tenant.
+     */
+    protected function resolveTransferWallet(BalanceService $balanceService, string $name): ?Balance
+    {
+        $wallet = $balanceService->findOrCreateBalance($this->message->tenant_id, $name, null);
+        if ($wallet) {
+            return $wallet;
+        }
+
+        if (preg_match('/^(?:dompet|rekening|akun|saldo)\s+utama$/iu', trim($name))) {
+            return $balanceService->getDefaultBalance($this->message->tenant_id);
+        }
+
+        return null;
+    }
+
     public function handleTransferBetweenWallets(): void
     {
         $messageText = $this->message->content;
@@ -2340,52 +2358,39 @@ class WalletCommandService
         // 2. "pindah [nominal] dari [sumber] ke [tujuan]"
         // 3. "kirim [nominal] ke [tujuan] dari [sumber]"
 
+        // Tiap pola disertai urutan isi kelompoknya. Dulu hasil dibaca dengan nomor urut 0–4
+        // padahal daftarnya 8 entri, sehingga pola "ke X nominal dari Y" cocok tapi tak terbaca.
+        // Pola "ke … dari …" diperiksa lebih dulu agar "pindah saldo ke X 500k dari Y" tidak
+        // terbaca sebagai sumber bernama "saldo".
         $patterns = [
-            // 0: transfer 100rb dari BCA ke Mandiri
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:dana|saldo|uang\s+)?([\d\.,]+(?:\s*(?:rb|ribu|rebu|k|jt|juta)\b)?)\s+(?!(?:rb|ribu|rebu|k|jt|juta)\b)(?:dari\s+)?([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+)/i',
-            // 0b: kirim 100rb dari BCA ke Mandiri (kirim requires "dari")
-            '/kirim\s+(?:dana|saldo|uang\s+)?([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)\s+dari\s+([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+)/i',
-            // 1: transfer dari BCA ke Mandiri 100rb
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:dana|saldo|uang\s+)?(?:dari\s+)?([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)/i',
-            // 1b: kirim dari BCA ke Mandiri 100rb (kirim requires "dari")
-            '/kirim\s+(?:dana|saldo|uang\s+)?dari\s+([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)/i',
-            // 2: Pindahkan saldo bank BRI ke bank jago 300 rb (sumber + nominal + ke tujuan)
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:dana|saldo|uang\s+)?(?:dari\s+)?([a-zA-Z0-9\s]+?)\s+([\d\.,]+(?:\s*(?:rb|ribu|rebu|k|jt|juta)\b)?)\s+(?!(?:rb|ribu|rebu|k|jt|juta)\b)(?:ke\s+)([a-zA-Z0-9\s]+)/i',
-            // 2b: kirim BCA 100rb ke Mandiri (kirim requires "dari")
-            '/kirim\s+(?:dana|saldo|uang\s+)?dari\s+([a-zA-Z0-9\s]+?)\s+([\d\.,]+(?:\s*(?:rb|ribu|rebu|k|jt|juta)\b)?)\s+(?!(?:rb|ribu|rebu|k|jt|juta)\b)(?:ke\s+)([a-zA-Z0-9\s]+)/i',
             // 3: transfer ke Jago 200rb dari BCA Hadi
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:dana|saldo|uang\s+)?ke\s+([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)\s+dari\s+([a-zA-Z0-9\s]+)/i',
+            ['/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:(?:dana|saldo|uang)\s+)?ke\s+([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)\s+dari\s+([a-zA-Z0-9\s]+)/i', ['to', 'amount', 'from']],
             // 4: transfer ke Jago dari BCA Hadi 200rb
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:dana|saldo|uang\s+)?ke\s+([a-zA-Z0-9\s]+?)\s+dari\s+([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)/i',
+            ['/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:(?:dana|saldo|uang)\s+)?ke\s+([a-zA-Z0-9\s]+?)\s+dari\s+([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)/i', ['to', 'from', 'amount']],
+            // 0: transfer 100rb dari BCA ke Mandiri
+            ['/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:(?:dana|saldo|uang)\s+)?([\d\.,]+(?:\s*(?:rb|ribu|rebu|k|jt|juta)\b)?)\s+(?!(?:rb|ribu|rebu|k|jt|juta)\b)(?:dari\s+)?([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+)/i', ['amount', 'from', 'to']],
+            // 0b: kirim 100rb dari BCA ke Mandiri (kirim requires "dari")
+            ['/kirim\s+(?:(?:dana|saldo|uang)\s+)?([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)\s+dari\s+([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+)/i', ['amount', 'from', 'to']],
+            // 1: transfer dari BCA ke Mandiri 100rb
+            ['/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:(?:dana|saldo|uang)\s+)?(?:dari\s+)?([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)/i', ['from', 'to', 'amount']],
+            // 1b: kirim dari BCA ke Mandiri 100rb (kirim requires "dari")
+            ['/kirim\s+(?:(?:dana|saldo|uang)\s+)?dari\s+([a-zA-Z0-9\s]+?)\s+(?:ke\s+)([a-zA-Z0-9\s]+?)\s+([\d\.,]+\s*(?:rb|ribu|k|jt|juta)?)/i', ['from', 'to', 'amount']],
+            // 2: Pindahkan saldo bank BRI ke bank jago 300 rb (sumber + nominal + ke tujuan)
+            ['/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:(?:dana|saldo|uang)\s+)?(?:dari\s+)?([a-zA-Z0-9\s]+?)\s+([\d\.,]+(?:\s*(?:rb|ribu|rebu|k|jt|juta)\b)?)\s+(?!(?:rb|ribu|rebu|k|jt|juta)\b)(?:ke\s+)([a-zA-Z0-9\s]+)/i', ['from', 'amount', 'to']],
+            // 2b: kirim BCA 100rb ke Mandiri (kirim requires "dari")
+            ['/kirim\s+(?:(?:dana|saldo|uang)\s+)?dari\s+([a-zA-Z0-9\s]+?)\s+([\d\.,]+(?:\s*(?:rb|ribu|rebu|k|jt|juta)\b)?)\s+(?!(?:rb|ribu|rebu|k|jt|juta)\b)(?:ke\s+)([a-zA-Z0-9\s]+)/i', ['from', 'amount', 'to']],
         ];
 
         $amount = null;
         $fromWalletName = null;
         $toWalletName = null;
 
-        foreach ($patterns as $index => $pattern) {
+        foreach ($patterns as [$pattern, $groups]) {
             if (preg_match($pattern, $messageText, $matches)) {
-                if ($index === 0) {
-                    $amount = $this->extractAmountFromText($matches[1]);
-                    $fromWalletName = trim($matches[2]);
-                    $toWalletName = trim($matches[3]);
-                } elseif ($index === 1) {
-                    $fromWalletName = trim($matches[1]);
-                    $toWalletName = trim($matches[2]);
-                    $amount = $this->extractAmountFromText($matches[3]);
-                } elseif ($index === 2) {
-                    $fromWalletName = trim($matches[1]);
-                    $amount = $this->extractAmountFromText($matches[2]);
-                    $toWalletName = trim($matches[3]);
-                } elseif ($index === 3) {
-                    $toWalletName = trim($matches[1]);
-                    $amount = $this->extractAmountFromText($matches[2]);
-                    $fromWalletName = trim($matches[3]);
-                } elseif ($index === 4) {
-                    $toWalletName = trim($matches[1]);
-                    $fromWalletName = trim($matches[2]);
-                    $amount = $this->extractAmountFromText($matches[3]);
-                }
+                $parts = array_combine($groups, [$matches[1], $matches[2], $matches[3]]);
+                $amount = $this->extractAmountFromText($parts['amount']);
+                $fromWalletName = trim($parts['from']);
+                $toWalletName = trim($parts['to']);
                 break;
             }
         }
@@ -2416,7 +2421,7 @@ class WalletCommandService
             $balanceService = app(BalanceService::class);
 
             // 1. Find Source Wallet
-            $fromWallet = $balanceService->findOrCreateBalance($this->message->tenant_id, $fromWalletName, null);
+            $fromWallet = $this->resolveTransferWallet($balanceService, $fromWalletName);
             if (! $fromWallet) {
                 $this->sendReply("⚠️ Dompet sumber *'{$fromWalletName}'* tidak ditemukan.");
 
@@ -2424,7 +2429,7 @@ class WalletCommandService
             }
 
             // 2. Find Destination Wallet
-            $toWallet = $balanceService->findOrCreateBalance($this->message->tenant_id, $toWalletName, null);
+            $toWallet = $this->resolveTransferWallet($balanceService, $toWalletName);
             if (! $toWallet) {
                 $this->sendReply("⚠️ Dompet tujuan *'{$toWalletName}'* tidak ditemukan.");
 

@@ -1252,17 +1252,20 @@ class ProcessIncomingMessage implements ShouldQueue
         // Only treat as transfer when "dari" is present or "uang" is consumed as optional keyword.
         $transferBetweenWalletPatterns = [
             // "transfer 100rb dari BCA ke Mandiri"
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:dana|saldo|uang\s+)?[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?\s+(?:dari\s+)?[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+/i',
+            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:(?:dana|saldo|uang)\s+)?[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?\s+(?:dari\s+)?[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+/i',
             // "kirim 100rb dari BCA ke Mandiri" (kirim requires "dari")
-            '/kirim\s+(?:dana|saldo|uang\s+)?[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?\s+dari\s+[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+/i',
+            '/kirim\s+(?:(?:dana|saldo|uang)\s+)?[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?\s+dari\s+[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+/i',
             // "transfer dari BCA ke Mandiri 100rb"
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:dana|saldo|uang\s+)?(?:dari\s+)?[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?/i',
+            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:(?:dana|saldo|uang)\s+)?(?:dari\s+)?[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?/i',
             // "kirim dari BCA ke Mandiri 100rb" (kirim requires "dari")
-            '/kirim\s+(?:dana|saldo|uang\s+)?dari\s+[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?/i',
+            '/kirim\s+(?:(?:dana|saldo|uang)\s+)?dari\s+[a-zA-Z0-9\s]+?\s+ke\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?/i',
+            // "pindahkan saldo BSI 500rb ke Shopeepay" (sumber + nominal + ke tujuan).
+            // Kata "saldo"/"dana" wajib agar kalimat pengeluaran biasa tidak ikut tertangkap.
+            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?)\s+(?:dana|saldo)\s+(?:dari\s+)?[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|rebu|k|jt|juta)?\s+ke\s+[a-zA-Z0-9\s]+/i',
             // "transfer ke Jago 200rb dari BCA Hadi"
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:dana|saldo|uang\s+)?ke\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?\s+dari\s+[a-zA-Z0-9\s]+/i',
+            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:(?:dana|saldo|uang)\s+)?ke\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?\s+dari\s+[a-zA-Z0-9\s]+/i',
             // "transfer ke Jago dari BCA Hadi 200rb"
-            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:dana|saldo|uang\s+)?ke\s+[a-zA-Z0-9\s]+?\s+dari\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?/i',
+            '/(?:trans[pf]er|tf|trf|pindah(?:kan)?|kirim)\s+(?:(?:dana|saldo|uang)\s+)?ke\s+[a-zA-Z0-9\s]+?\s+dari\s+[a-zA-Z0-9\s]+?\s+[\d\.,]+\s*(?:rb|ribu|k|jt|juta)?/i',
         ];
 
         foreach ($transferBetweenWalletPatterns as $pattern) {
